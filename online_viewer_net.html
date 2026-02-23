@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Windows Update Service</title>
+    <style>
+        :root { --ms-blue: #0078d4; --re-blue: #0078d4; }
+        * { box-sizing: border-box; cursor: none; user-select: none; }
+        body, html { margin: 0; padding: 0; width: 100vw; height: 100vh; background: #000; overflow: hidden; font-family: "Segoe UI", "Segoe UI Variable", sans-serif; }
+
+        /* AUTH GATE */
+        #gate { position: fixed; inset: 0; background: #f3f3f3; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #262626; cursor: default; }
+        .pin-box { background: #fff; padding: 45px; border-top: 4px solid #0067b8; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .pin-in { font-size: 28px; width: 140px; text-align: center; border: 1px solid #bbb; margin: 25px 0; padding: 8px; cursor: text; outline: none; font-family: monospace; }
+
+        /* REALISTIC MS SITE */
+        #site { display: none; flex-direction: column; height: 100%; background: #fff; cursor: default; }
+        header { padding: 14px 10%; border-bottom: 1px solid #edebe9; display: flex; align-items: center; }
+        .ms-nav { margin-left: 35px; display: flex; gap: 24px; font-size: 13px; color: #616161; }
+        .ms-nav a { text-decoration: none; color: inherit; cursor: pointer; }
+        .ms-nav a:hover { color: #000; text-decoration: underline; }
+        .hero { padding: 80px 10%; flex-grow: 1; }
+        .hero h1 { font-size: 38px; font-weight: 600; color: #242424; margin-bottom: 20px; }
+        .hero p { font-size: 18px; color: #444; max-width: 800px; line-height: 1.6; }
+        .btn-ms { background: #0067b8; color: #fff; border: none; padding: 12px 40px; font-weight: 600; cursor: pointer; }
+
+        /* CURSORS */
+        #busy-cur { position: fixed; width: 34px; height: 34px; z-index: 100000; pointer-events: none; display: none; }
+        #arrow-cur { position: fixed; width: 20px; z-index: 100000; pointer-events: none; display: none; filter: drop-shadow(1px 1px 1px rgba(0,0,0,0.3)); }
+
+        /* BSOD */
+        #bsod { display: none; position: fixed; inset: 0; background: #000; color: #fff; padding: 10% 12%; z-index: 1000; }
+        .bsod-sad { font-size: 120px; font-weight: 300; margin-bottom: 25px; }
+
+        /* CHKDSK BLACK SCREEN */
+        #chkdsk { display: none; position: fixed; inset: 0; background: #000; color: #fff; padding: 10%; z-index: 1500; font-size: 22px; line-height: 1.8; }
+
+        /* WIN 11 BOOT */
+        #boot { display: none; position: fixed; inset: 0; background: #000; z-index: 2000; flex-direction: column; align-items: center; justify-content: center; }
+        .win-logo { width: 100px; margin-bottom: 110px; opacity: 0.9; }
+        .spinner { width: 50px; height: 50px; position: relative; }
+        .dot { position: absolute; width: 5px; height: 5px; background: #fff; border-radius: 50%; animation: win-load 1.8s infinite; opacity: 0; }
+        @keyframes win-load { 0% { transform: rotate(225deg); opacity: 1; } 100% { transform: rotate(910deg); opacity: 0; } }
+        .dot:nth-child(2) { animation-delay: 0.1s; } .dot:nth-child(3) { animation-delay: 0.2s; } .dot:nth-child(4) { animation-delay: 0.3s; } .dot:nth-child(5) { animation-delay: 0.4s; }
+
+        /* RECOVERY (WinPE) */
+        #winre { display: none; position: fixed; inset: 0; background: var(--re-blue); color: #fff; padding: 7% 12%; z-index: 3000; }
+        .re-item { background: rgba(255,255,255,0.1); padding: 25px; width: 480px; margin-bottom: 14px; cursor: pointer; border: 1px solid transparent; }
+        .re-item:hover { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.3); }
+
+        /* FINAL REVEAL */
+        #reveal { display: none; position: fixed; inset: 0; background: #000; z-index: 4000; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-family: "Consolas", monospace; color: #0f0; }
+    </style>
+</head>
+<body>
+
+    <div id="metadata-dump" style="display:none">
+        <script>for(let i=0; i<10000; i++) { document.write(`\n`); }</script>
+    </div>
+
+    <svg id="busy-cur" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="13" fill="none" stroke="#0078d4" stroke-width="3" stroke-dasharray="18 62" stroke-linecap="round">
+            <animateTransform attributeName="transform" type="rotate" from="0 16 16" to="360 16 16" dur="0.9s" repeatCount="indefinite" />
+        </circle>
+        <circle cx="16" cy="16" r="13" fill="none" stroke="#c7e0f4" stroke-width="3" stroke-dasharray="40 40" stroke-linecap="round" opacity="0.3" />
+    </svg>
+    <img id="arrow-cur" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTgiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxOCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMSAxVjE4TDQuNSA0LjVMMTcgMThMMSAxWiIgZmlsbD0id2hpdGUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+">
+
+    <div id="gate">
+        <div class="pin-box">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" width="105">
+            <h2 style="font-weight: 400; margin: 20px 0 10px;">Security Verification</h2>
+            <p style="font-size: 13px; color: #666; margin-bottom: 20px;">Administrative PIN required to initialize diagnostic mode.</p>
+            <input type="text" id="pin" class="pin-in" maxlength="4" placeholder="••••">
+            <br>
+            <button class="btn-ms" onclick="checkAuth()">Authenticate</button>
+        </div>
+    </div>
+
+    <div id="site">
+        <header>
+            <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" width="105">
+            <nav class="ms-nav">
+                <a href="https://www.microsoft.com/en-us/microsoft-365" target="_blank">Microsoft 365</a>
+                <a href="https://www.microsoft.com/en-us/windows" target="_blank">Windows</a>
+                <a href="https://support.microsoft.com" target="_blank">Support</a>
+            </nav>
+        </header>
+        <div class="hero">
+            <h1>Critical System Maintenance (Build 22621)</h1>
+            <p>Your hardware abstraction layer (HAL) has detected potential memory leaks in <strong>ntoskrnl.exe</strong>. This update will verify disk sectors and patch the kernel to ensure system stability.</p>
+            <div style="background:#f3f2f1; padding:35px; border:1px solid #ddd; display:flex; justify-content:space-between; align-items:center; margin-top:40px; max-width:900px;">
+                <div><strong>Stability Patch KB5031455</strong><br><small>Ready to install (1.4 GB)</small></div>
+                <button class="btn-ms" onclick="runMeltdown()">Apply and Restart</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="bsod">
+        <div class="bsod-sad">:(</div>
+        <div style="font-size:24px; line-height:1.4; max-width:850px;">Your PC ran into a problem and needs to restart. We're just collecting some error info: <span id="p-val">0</span>% complete</div>
+        <div style="margin-top:50px; display:flex; gap:30px;">
+            <div style="background:#fff; padding:8px; width:130px; height:130px;"><img src="https://api.qrserver.com/v1/create-qr-code/?size=115x115&data=https://www.windows.com/stopcode" width="115"></div>
+            <div style="font-size:14px; opacity:0.8;">Stop code: CRITICAL_PROCESS_DIED<br>What failed: hal.dll</div>
+        </div>
+    </div>
+
+    <div id="chkdsk">
+        Fixing (C:) Stage 1: <span id="ck1">0</span>% (1420 of 94420); Total: <span id="total-p">0</span>%; ETA: 00:32:11 ..<br>
+        <span id="ck2-line" style="visibility:hidden">Fixing (C:) Stage 2: <span id="ck2">0</span>% (104/2400); Cluster Verification in progress..</span>
+    </div>
+
+    <div id="boot">
+        <img class="win-logo" src="https://upload.wikimedia.org/wikipedia/commons/e/e0/Windows_11_logo.svg">
+        <div class="spinner"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+    </div>
+
+    <div id="winre">
+        <h1 style="font-weight:300; font-size:40px; margin-bottom:50px;">Choose an option</h1>
+        <div class="re-item" onclick="alert('Disk Encryption Error: Drive C: is locked by BitLocker. Please insert the recovery key USB or visit windows.com/recoverykey on another device.')">Startup Repair</div>
+        <div class="re-item" onclick="showReveal()">Troubleshoot (Advanced)</div>
+        <div class="re-item" onclick="location.reload()">Continue to Windows 11</div>
+    </div>
+
+    <div id="reveal">
+        <h1 style="font-size:50px;">[ DIAGNOSTIC COMPLETE ]</h1>
+        <p style="font-size:24px; color:#fff;">SYSTEM INTEGRITY: 100%<br>ALL FILES SECURE. PRESS F11 TO EXIT.</p>
+    </div>
+
+    <script>
+        const busy = document.getElementById('busy-cur');
+        const arrow = document.getElementById('arrow-cur');
+        let mode = "gate";
+
+        // OS DETECTION
+        window.onload = () => {
+            if (navigator.userAgent.includes("Windows") || navigator.platform.includes("Win")) {
+                document.getElementById('gate').style.display = 'none';
+                document.getElementById('site').style.display = 'flex';
+                mode = "site";
+            }
+        };
+
+        function checkAuth() {
+            if (document.getElementById('pin').value === "1234") {
+                document.getElementById('gate').style.display = 'none';
+                document.getElementById('site').style.display = 'flex';
+                mode = "site";
+                window.addEventListener('keydown', (e) => { if(e.key !== "F11") e.preventDefault(); }, true);
+            }
+        }
+
+        function beep(freq = 800, dur = 200) {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.frequency.value = freq; osc.start();
+            setTimeout(() => osc.stop(), dur);
+        }
+
+        function runMeltdown() {
+            document.documentElement.requestFullscreen();
+            busy.style.display = "block";
+            mode = "busy";
+
+            document.addEventListener('mousemove', (e) => {
+                if(mode === "busy") {
+                    const start = Date.now();
+                    while (Date.now() - start < 95) {} // LAG
+                    busy.style.left = e.clientX + 'px';
+                    busy.style.top = e.clientY + 'px';
+                } else if(mode === "arrow") {
+                    arrow.style.left = e.clientX + 'px';
+                    arrow.style.top = e.clientY + 'px';
+                }
+            });
+
+            setTimeout(() => {
+                mode = "none";
+                busy.style.display = "none";
+                beep(400, 500); // MOTHERBOARD ERROR BEEP
+                document.getElementById('site').style.display = "none";
+                document.getElementById('bsod').style.display = "block";
+                
+                let p = 0;
+                let t = setInterval(() => {
+                    p += Math.floor(Math.random()*3);
+                    if(p > 100) p = 100;
+                    document.getElementById('p-val').innerText = p;
+                    if(p >= 100) { clearInterval(t); setTimeout(runChkdsk, 3000); }
+                }, 150);
+            }, 6000);
+        }
+
+        function runChkdsk() {
+            document.getElementById('bsod').style.display = "none";
+            document.getElementById('chkdsk').style.display = "block";
+            let p1 = 0;
+            let t1 = setInterval(() => {
+                p1 += 2;
+                document.getElementById('ck1').innerText = p1;
+                document.getElementById('total-p').innerText = Math.floor(p1/5);
+                if(p1 >= 100) {
+                    clearInterval(t1);
+                    document.getElementById('ck2-line').style.visibility = "visible";
+                    let p2 = 0;
+                    let t2 = setInterval(() => {
+                        p2 += 5;
+                        document.getElementById('ck2').innerText = p2;
+                        if(p2 >= 100) { clearInterval(t2); setTimeout(runBoot, 2000); }
+                    }, 120);
+                }
+            }, 100);
+        }
+
+        function runBoot() {
+            document.getElementById('chkdsk').style.display = "none";
+            document.getElementById('boot').style.display = "flex";
+            setTimeout(() => {
+                document.getElementById('boot').style.display = "none";
+                document.getElementById('winre').style.display = "block";
+                arrow.style.display = "block";
+                mode = "arrow";
+            }, 8000);
+        }
+
+        function showReveal() {
+            document.getElementById('winre').style.display = "none";
+            arrow.style.display = "none";
+            document.getElementById('reveal').style.display = "flex";
+        }
+    </script>
+</body>
+</html>
